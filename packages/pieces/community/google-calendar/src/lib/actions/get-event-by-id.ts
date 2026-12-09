@@ -1,12 +1,6 @@
 import { ActionContext, createAction, Property } from '@activepieces/pieces-framework';
-import {
-  HttpRequest,
-  HttpMethod,
-  AuthenticationType,
-  httpClient,
-} from '@activepieces/pieces-common';
 import { googleCalendarCommon, googleCalendarAuth, getAccessToken } from '../common';
-import { GoogleCalendarEvent } from '../common/types';
+import { getEvent, GoogleApiError } from '../standalone';
 
 import { eventOutputSchema } from '../output-schemas';
 export const getEventByIdProps = {
@@ -61,53 +55,26 @@ export async function runGetEventById(
     throw new Error('Event ID must be between 5 and 1024 characters');
   }
 
-  const queryParams: Record<string, string> = {};
-
-  if (maxAttendees !== undefined && maxAttendees > 0) {
-    queryParams.maxAttendees = maxAttendees.toString();
-  }
-
-  if (
-    timeZone &&
-    typeof timeZone === 'string' &&
-    timeZone.trim().length > 0
-  ) {
-    queryParams.timeZone = timeZone.trim();
-  }
-
-  const url = `${googleCalendarCommon.baseUrl}/calendars/${encodeURIComponent(
-    calendarId.trim()
-  )}/events/${encodeURIComponent(eventId.trim())}`;
-
-  const request: HttpRequest = {
-    method: HttpMethod.GET,
-    url: url,
-    queryParams: queryParams,
-    authentication: {
-      type: AuthenticationType.BEARER_TOKEN,
-      token: token,
-    },
-  };
-
   try {
-    const response = await httpClient.sendRequest<GoogleCalendarEvent>(
-      request
-    );
-    return response.body;
+    return await getEvent(token, calendarId.trim(), eventId.trim(), {
+      maxAttendees,
+      timeZone: timeZone && typeof timeZone === 'string' ? timeZone.trim() : undefined,
+    });
   } catch (error: any) {
-    if (error.response?.status === 404) {
+    const status = error instanceof GoogleApiError ? error.status : error.response?.status;
+    if (status === 404) {
       throw new Error(
         `Event with ID "${eventId}" not found in calendar "${calendarId}". Please verify the event ID and calendar selection.`
       );
-    } else if (error.response?.status === 403) {
+    } else if (status === 403) {
       throw new Error(
         `Access denied to event "${eventId}" in calendar "${calendarId}". Please check your permissions.`
       );
-    } else if (error.response?.status === 400) {
+    } else if (status === 400) {
       throw new Error(
         `Invalid request parameters. Please check the event ID format and other parameters.`
       );
-    } else if (error.response?.status === 401) {
+    } else if (status === 401) {
       throw new Error(
         'Authentication failed. Please reconnect your Google Calendar account.'
       );

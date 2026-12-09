@@ -1,6 +1,6 @@
 import { createAction, Property } from '@activepieces/pieces-framework';
-import { gmailAuth, createGoogleClient } from '../auth';
-import { gmail as googleGmail } from '@googleapis/gmail';
+import { gmailAuth, getAccessToken } from '../auth';
+import { searchThreads } from '../standalone';
 import { gmailListThreadsActionOutputSchema } from '../output-schemas';
 
 export const gmailListThreadsAction = createAction({
@@ -43,8 +43,7 @@ export const gmailListThreadsAction = createAction({
   },
   outputSchema: gmailListThreadsActionOutputSchema,
   async run(context) {
-    const authClient = await createGoogleClient(context.auth);
-    const gmail = googleGmail({ version: 'v1', auth: authClient });
+    const accessToken = await getAccessToken(context.auth);
 
     const maxResults = Math.min(
       Math.max(context.propsValue.max_results || 20, 1),
@@ -55,23 +54,20 @@ export const gmailListThreadsAction = createAction({
     )?.filter((id) => id !== '');
 
     try {
-      const response = await gmail.users.threads.list({
-        userId: 'me',
+      const data = await searchThreads(accessToken, {
         maxResults,
         includeSpamTrash: context.propsValue.include_spam_trash,
-        ...(context.propsValue.query?.trim()
-          ? { q: context.propsValue.query.trim() }
-          : {}),
-        ...(labelIds && labelIds.length > 0 ? { labelIds } : {}),
+        q: context.propsValue.query?.trim(),
+        labelIds,
       });
 
-      const threads = response.data.threads || [];
+      const threads = data.threads || [];
       return {
         threads,
         count: threads.length,
-        resultSizeEstimate: response.data.resultSizeEstimate,
-        ...(response.data.nextPageToken
-          ? { nextPageToken: response.data.nextPageToken }
+        resultSizeEstimate: data.resultSizeEstimate,
+        ...(data.nextPageToken
+          ? { nextPageToken: data.nextPageToken }
           : {}),
       };
     } catch (error: any) {

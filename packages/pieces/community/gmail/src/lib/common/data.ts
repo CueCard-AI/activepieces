@@ -1,3 +1,4 @@
+import { getThread } from '../standalone';
 import { FilesService, isNil, tryCatch } from '@activepieces/pieces-framework';
 import {
   GmailLabel,
@@ -21,19 +22,7 @@ interface GetMailProps {
 
 export const GmailRequests = {
   getThread: async ({ access_token, format, thread_id }: GetMailProps) => {
-    const response = await httpClient.sendRequest<GmailThread>({
-      method: HttpMethod.GET,
-      url: `https://gmail.googleapis.com/gmail/v1/users/me/threads/${thread_id}`,
-      authentication: {
-        type: AuthenticationType.BEARER_TOKEN,
-        token: access_token,
-      },
-      queryParams: {
-        format,
-      },
-    });
-
-    return response.body;
+    return await getThread<GmailThread>(access_token, thread_id as string, format);
   },
   getLabels: async (authentication: GmailAuthValue) => {
     return await httpClient.sendRequest<{ labels: GmailLabel[] }>({

@@ -1,7 +1,7 @@
 import { ActionContext, createAction, Property } from '@activepieces/pieces-framework';
-import { googleCalendarCommon, googleCalendarAuth, createGoogleClient } from '../common';
+import { googleCalendarCommon, googleCalendarAuth, getAccessToken } from '../common';
+import { createEventIdempotent } from '../standalone';
 import dayjs from 'dayjs';
-import { calendar as googleCalendar } from '@googleapis/calendar';
 import { randomUUID } from 'crypto';
 
 import { eventOutputSchema } from '../output-schemas';
@@ -76,6 +76,25 @@ export const createEventProps = {
     },
     required: true,
   }),
+  event_id: Property.ShortText({
+    displayName: 'Event ID',
+    description:
+      'Optional client-chosen ID (lowercase a-v and 0-9, 5 to 1024 characters). If it already exists, the existing event is returned with alreadyExisted: true.',
+    required: false,
+    advanced: true,
+  }),
+  time_zone: Property.ShortText({
+    displayName: 'Time Zone',
+    description: 'Optional IANA name, e.g. America/Argentina/Buenos_Aires. Set on start and end.',
+    required: false,
+    advanced: true,
+  }),
+  private_properties: Property.Object({
+    displayName: 'Private Properties',
+    description: 'Optional string map stored in extendedProperties.private.',
+    required: false,
+    advanced: true,
+  }),
   create_meet_link: Property.Checkbox({
     displayName: 'Create Google Meet Link',
     description: 'Adds a Google Meet link to the event.',
@@ -120,50 +139,41 @@ export async function runCreateEvent(
 
   const sendNotifications = context.propsValue.send_notifications;
 
-  const attendeesObject = [];
-  if (attendeesArray) {
-    for (const attendee of attendeesArray) {
-      attendeesObject.push({ email: attendee });
-    }
-  }
+  const timeZone = context.propsValue.time_zone || undefined;
+  const eventId = context.propsValue.event_id || undefined;
+  const privateProperties = context.propsValue.private_properties
+    ? Object.fromEntries(
+        Object.entries(context.propsValue.private_properties).map(([k, v]) => [k, String(v)])
+      )
+    : undefined;
 
-  const authClient = await createGoogleClient(context.auth);
+  const accessToken = await getAccessToken(context.auth);
 
-  const calendar = googleCalendar({ version: 'v3', auth: authClient });
-
-  const requestBody: any = {
-    summary,
-    start,
-    end,
-    colorId,
-    //attachments: context.propsValue.attachment ? [attachment] : [],
-    location: location ?? '',
-    description: description ?? '',
-    attendees: attendeesObject,
-    guestsCanInviteOthers,
-    guestsCanModify,
-    guestsCanSeeOtherGuests,
-  };
-
-  if (createMeetLink) {
-    requestBody.conferenceData = {
-      createRequest: {
-        conferenceSolutionKey: {
-          type: 'hangoutsMeet',
-        },
-        requestId: randomUUID(),
-      },
-    };
-  }
-
-  const response = await calendar.events.insert({
+  return await createEventIdempotent(accessToken, {
     calendarId,
-    sendUpdates: sendNotifications,
-    conferenceDataVersion: createMeetLink ? 1 : 0,
-    requestBody,
+    summary,
+    start: start.dateTime,
+    end: end.dateTime,
+    timeZone,
+    eventId,
+    privateProperties,
+    attendees: attendeesArray ?? [],
+    location,
+    description,
+    colorId,
+    guestsCanModify,
+    guestsCanInviteOthers,
+    guestsCanSeeOtherGuests,
+    sendUpdates: sendNotifications as 'all' | 'externalOnly' | 'none',
+    conferenceData: createMeetLink
+      ? {
+          createRequest: {
+            conferenceSolutionKey: { type: 'hangoutsMeet' },
+            requestId: randomUUID(),
+          },
+        }
+      : undefined,
   });
-
-  return response.data;
 }
 
 export const createEvent = createAction({
@@ -194,7 +204,7 @@ export const createEvent = createAction({
       display: 'section',
       label: 'Guests',
       icon: 'users',
-      props: ['attendees', 'send_notifications', 'create_meet_link'],
+      props: ['attendees', 'send_notifications', 'create_meet_link', 'event_id', 'time_zone', 'private_properties'],
     },
   ],
   props: createEventProps,

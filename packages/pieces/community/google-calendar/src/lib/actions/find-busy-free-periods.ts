@@ -1,7 +1,7 @@
 import { ActionContext, createAction, Property } from '@activepieces/pieces-framework';
-import { HttpRequest, HttpMethod, AuthenticationType, httpClient } from '@activepieces/pieces-common';
 import { googleCalendarCommon, googleCalendarAuth, getAccessToken, GoogleCalendarAuthValue } from '../common';
 import { getCalendars } from '../common/helper';
+import { freeBusyRaw } from '../standalone';
 import dayjs from 'dayjs';
 
 
@@ -72,25 +72,12 @@ export async function runFindFreeBusy(
   const { calendar_ids, start_date, end_date } = context.propsValue;
   const access_token = await getAccessToken(context.auth);
 
-  const requestBody = {
-    timeMin: dayjs(start_date).toISOString(),
-    timeMax: dayjs(end_date).toISOString(),
-    items: calendar_ids.map((id) => ({ id })),
-  };
-
-  const request: HttpRequest = {
-    method: HttpMethod.POST,
-    url: `${googleCalendarCommon.baseUrl}/freeBusy`,
-    body: requestBody,
-    authentication: {
-      type: AuthenticationType.BEARER_TOKEN,
-      token: access_token,
-    },
-  };
-
-  const response = await httpClient.sendRequest<FreeBusyResponse>(request);
-
-  return response.body;
+  return (await freeBusyRaw(
+    access_token,
+    calendar_ids as string[],
+    dayjs(start_date).toISOString(),
+    dayjs(end_date).toISOString()
+  )) as FreeBusyResponse;
 }
 
 export const findFreeBusy = createAction({

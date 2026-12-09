@@ -11,6 +11,7 @@ import { updateEventAction } from './lib/actions/update-event.action';
 import { googleCalendarCommon, googleCalendarAuth, getAccessToken, type GoogleCalendarAuthValue } from './lib/common';
 import { calendarEventChanged } from './lib/triggers/calendar-event';
 import { addAttendeesToEventAction } from './lib/actions/add-attendees.action';
+export * from './lib/standalone';
 import { findFreeBusy } from './lib/actions/find-busy-free-periods';
 import { getEventById } from './lib/actions/get-event-by-id';
 import { searchEventsAllCalendars } from './lib/actions/search-events-all-calendars';
